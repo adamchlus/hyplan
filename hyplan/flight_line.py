@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "FlightLine",
     "to_gdf",
+    "to_geojson_file",
 ]
 
 _RESERVED_METADATA_KEYS = frozenset({
@@ -1055,3 +1056,22 @@ def to_gdf(flight_lines: list[FlightLine], crs: str = "EPSG:4326") -> gpd.GeoDat
     data = [fl.to_dict() for fl in flight_lines]
     geometries = [fl.geometry for fl in flight_lines]
     return gpd.GeoDataFrame(data, geometry=geometries, crs=crs)
+
+
+def to_geojson_file(flight_lines: list[FlightLine], filepath: str) -> None:
+    """
+    Write a list of FlightLine objects to a GeoJSON file.
+
+    Args:
+        flight_lines (List[FlightLine]): Flight lines to write.
+        filepath (str): Output file path. An existing file is overwritten.
+
+    Raises:
+        HyPlanValueError: If any flight line has invalid metadata.
+    """
+    collection = {
+        "type": "FeatureCollection",
+        "features": [fl.to_geojson() for fl in flight_lines],
+    }
+    with open(filepath, "w") as f:
+        json.dump(collection, f, indent=1)

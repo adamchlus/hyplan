@@ -1,13 +1,14 @@
 """Tests for hyplan.flight_line."""
 
 import datetime
+import json
 
 import numpy as np
 import pytest
 from shapely.geometry import box
 
 from hyplan.exceptions import HyPlanTypeError, HyPlanValueError
-from hyplan.flight_line import FlightLine, to_gdf
+from hyplan.flight_line import FlightLine, to_gdf, to_geojson_file
 from hyplan.units import ureg
 from hyplan.waypoint import Waypoint
 
@@ -921,3 +922,14 @@ class TestMetadataPropagation:
         fl.metadata["bad"] = object()
         with pytest.raises(HyPlanValueError, match="JSON-serializable"):
             fl.reverse()
+
+
+def test_to_geojson_file_roundtrip(tmp_path):
+    lines = [_meta_line({"campaign": "X"}), _meta_line({"restricted": False})]
+    path = tmp_path / "lines.geojson"
+    to_geojson_file(lines, str(path))
+
+    collection = json.loads(path.read_text())
+    assert collection["type"] == "FeatureCollection"
+    loaded = [FlightLine.from_geojson(feature) for feature in collection["features"]]
+    assert [fl.metadata for fl in loaded] == [{"campaign": "X"}, {"restricted": False}]
