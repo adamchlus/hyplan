@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "FlightLine",
+    "assign_line_numbers",
     "to_gdf",
     "to_geojson_file",
 ]
@@ -1040,6 +1041,21 @@ def _validate_linestring(geometry: LineString) -> None:
             raise HyPlanValueError(f"Latitude {lat} is out of bounds (-90 to 90).")
         if not (-180 <= lon <= 180):
             raise HyPlanValueError(f"Longitude {lon} is out of bounds (-180 to 180).")
+
+
+def assign_line_numbers(flight_lines: list[FlightLine]) -> None:
+    """
+    Number flight lines 1, 2, 3, ... in list order.
+
+    Sets ``metadata["line_number"]`` on each line in place, overwriting any
+    existing value. Call once on the complete plan, just before export:
+    lines split or clipped afterwards share the number of their source line.
+
+    Args:
+        flight_lines (List[FlightLine]): All flight lines in the plan.
+    """
+    for i, fl in enumerate(flight_lines, start=1):
+        fl.metadata["line_number"] = i
 
 
 def to_gdf(flight_lines: list[FlightLine], crs: str = "EPSG:4326") -> gpd.GeoDataFrame:

@@ -8,7 +8,7 @@ import pytest
 from shapely.geometry import box
 
 from hyplan.exceptions import HyPlanTypeError, HyPlanValueError
-from hyplan.flight_line import FlightLine, to_gdf, to_geojson_file
+from hyplan.flight_line import FlightLine, assign_line_numbers, to_gdf, to_geojson_file
 from hyplan.units import ureg
 from hyplan.waypoint import Waypoint
 
@@ -933,3 +933,48 @@ def test_to_geojson_file_roundtrip(tmp_path):
     assert collection["type"] == "FeatureCollection"
     loaded = [FlightLine.from_geojson(feature) for feature in collection["features"]]
     assert [fl.metadata for fl in loaded] == [{"campaign": "X"}, {"restricted": False}]
+
+
+class TestAssignLineNumbers:
+    def test_consecutive_from_one_in_list_order(self):
+        lines = [_meta_line({"campaign": name}) for name in ("A", "B", "C")]
+        assign_line_numbers(lines)
+        assert [fl.metadata for fl in lines] == [
+            {"campaign": "A", "line_number": 1},
+            {"campaign": "B", "line_number": 2},
+            {"campaign": "C", "line_number": 3},
+        ]
+        assert all(type(fl.metadata["line_number"]) is int for fl in lines)
+
+    def test_overwrites_existing_numbers(self):
+        lines = [_meta_line({"line_number": 7}), _meta_line({"line_number": 7})]
+        assign_line_numbers(lines)
+        assert [fl.metadata["line_number"] for fl in lines] == [1, 2]
+
+    def test_renumbers_split_segments(self):
+        parent = _meta_line()
+        assign_line_numbers([parent])
+        segments = parent.split_by_length(ureg.Quantity(10, "km"))
+        assert len(segments) > 1
+        assign_line_numbers(segments)
+        numbers = [seg.metadata["line_number"] for seg in segments]
+        assert numbers == list(range(1, len(segments) + 1))
+        assert parent.metadata["line_number"] == 1
+
+    def test_renumbers_after_removal(self):
+        lines = [_meta_line() for _ in range(3)]
+        assign_line_numbers(lines)
+        del lines[1]
+        assign_line_numbers(lines)
+        assert [fl.metadata["line_number"] for fl in lines] == [1, 2]
+
+    def test_empty_list(self):
+        assign_line_numbers([])
+
+    def test_written_to_geojson_file(self, tmp_path):
+        lines = [_meta_line(), _meta_line()]
+        assign_line_numbers(lines)
+        path = tmp_path / "lines.geojson"
+        to_geojson_file(lines, str(path))
+        features = json.loads(path.read_text())["features"]
+        assert [f["properties"]["line_number"] for f in features] == [1, 2]
