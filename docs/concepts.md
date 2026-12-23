@@ -46,7 +46,8 @@ line.to_geojson()["properties"]["campaign"]  # "SHIFT"
 
 - Keys must be strings and must not be a built-in field name
   (`geometry`, `lat1`, `lon1`, `lat2`, `lon2`, `length`, `altitude_msl`,
-  `altitude_agl`, `site_name`, `site_description`, `investigator`).
+  `altitude_agl`, `site_name`, `box_name`, `site_description`,
+  `investigator`).
 - Values must be JSON-serializable without NaN or infinity. Scalars
   (str, int, float, bool, None) are the intended use. numpy scalars are
   converted to Python values; tuples are stored as lists.
@@ -64,6 +65,32 @@ line.to_geojson()["properties"]["campaign"]  # "SHIFT"
   `pattern_id` and `pattern_kind`. Reading it back with
   `FlightLine.from_geojson()` puts those into `metadata`; remove them
   from the properties first if unwanted.
+
+## Box names and line numbers
+
+The flight box functions (`box_around_center_line`, `box_around_polygon`,
+`box_around_polygon_terrain`, `box_around_center_terrain`) set two names on
+each line: `site_name`, generated per line (e.g. `JPL_L01_FL191`), and
+`box_name`, the name passed to the function (e.g. `JPL`). `box_name` is
+`None` on other lines, is kept by every derived line, and is exported only
+when set.
+
+`assign_line_numbers()` sets `metadata["line_number"]` to 1, 2, 3, ... in
+list order. Call it once on the complete plan, just before export:
+
+```python
+from hyplan.flight_line import assign_line_numbers, to_geojson_file
+
+flight_lines = box_a + box_b
+assign_line_numbers(flight_lines)
+to_geojson_file(flight_lines, "plan.geojson")
+```
+
+- Existing numbers are overwritten.
+- Lines split or clipped after numbering share the number of their source
+  line, and removing a line leaves a gap. Call it again to renumber.
+- Numbers can differ from the `L01`, `L02` in `site_name`, which skip or
+  repeat when lines are clipped.
 
 ## Sensor hierarchy
 

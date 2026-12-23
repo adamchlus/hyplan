@@ -1002,6 +1002,15 @@ class TestPatternMovement:
         next(iter(rotated.lines.values())).metadata["tags"].append("b")
         assert all(fl.metadata == {"campaign": "X", "tags": ["a"]} for fl in pat.lines.values())
 
+    def test_rotate_and_translate_keep_box_name(self):
+        pat = self._lawnmower_with_metadata()
+        for fl in pat.lines.values():
+            fl.box_name = "JPL"
+        rotated = pat.rotate(90.0)
+        moved = pat.translate(ureg.Quantity(1, "km"), ureg.Quantity(1, "km"))
+        assert all(fl.box_name == "JPL" for fl in rotated.lines.values())
+        assert all(fl.box_name == "JPL" for fl in moved.lines.values())
+
     def test_translate_keeps_metadata(self):
         pat = self._lawnmower_with_metadata()
         moved = pat.translate(ureg.Quantity(10, "km"), ureg.Quantity(5, "km"))

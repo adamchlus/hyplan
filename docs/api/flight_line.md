@@ -15,5 +15,7 @@ endpoints, an altitude, and metadata.
 ## Utilities
 
 ```{eval-rst}
+.. autofunction:: hyplan.flight_line.assign_line_numbers
 .. autofunction:: hyplan.flight_line.to_gdf
+.. autofunction:: hyplan.flight_line.to_geojson_file
 ```

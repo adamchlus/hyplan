@@ -208,6 +208,7 @@ def box_around_center_line(
             line = line.reverse()
 
         line.site_name = f"{box_name}_L{idx + start_numbering:02d}_{flight_level}"
+        line.box_name = box_name
 
         if polygon:
             clipped_lines = line.clip_to_polygon(polygon)
@@ -512,6 +513,7 @@ def box_around_polygon_terrain(
 
         for seg in output_segments:
             seg.site_name = f"{box_name}_L{line_index + start_numbering:02d}_{flight_level}"
+            seg.box_name = box_name
             if alternate_direction and line_index % 2 == 1:
                 seg = seg.reverse()
             lines.append(seg)

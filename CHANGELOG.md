@@ -25,6 +25,16 @@
   kept by `Campaign` save/load. Invalid metadata raises `HyPlanValueError`
   on export; `Campaign.save()` checks every line before writing. Output
   for lines without metadata is unchanged.
+- `FlightLine.box_name`: name of the flight box a line belongs to, set by
+  the `hyplan.flight_box` functions from their `box_name` argument. Kept
+  by every derived line and by `Pattern.rotate`, included in `to_dict()`,
+  `to_geojson()` and `to_gdf()` when set, and read back by
+  `from_geojson()`. `box_name` is a built-in field name, so it is not
+  allowed as a `metadata` key.
+- `hyplan.flight_line.assign_line_numbers(flight_lines)`: sets
+  `metadata["line_number"]` to 1, 2, 3, ... in list order.
+- `hyplan.flight_line.to_geojson_file(flight_lines, filepath)`: writes
+  flight lines to a GeoJSON file.
 
 ### Changed
 

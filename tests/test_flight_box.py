@@ -29,6 +29,7 @@ class TestBoxAroundCenterLine:
             box_name="TestBox",
         )
         assert len(lines) > 0
+        assert all(fl.box_name == "TestBox" for fl in lines)
         for fl in lines:
             assert fl.altitude_msl.m_as("meter") == pytest.approx(6000)
 
@@ -169,6 +170,7 @@ class TestBoxAroundPolygon:
             box_name="PolyBox",
         )
         assert len(lines) > 0
+        assert all(fl.box_name == "PolyBox" for fl in lines)
 
     def test_line_length_matches_polygon_extent(self):
         """Flight lines should be roughly as long as the polygon's along-track extent."""
@@ -213,6 +215,7 @@ class TestBoxAroundPolygonTerrain:
         )
         assert len(lines) > 0
         assert all("TerrainLS" in fl.site_name for fl in lines)
+        assert all(fl.box_name == "TerrainLS" for fl in lines)
 
     def test_sar(self):
         lband = UAVSAR_Lband()

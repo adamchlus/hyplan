@@ -630,7 +630,7 @@ class TestAltitudeAGL:
 
 RESERVED_KEYS = [
     "geometry", "lat1", "lon1", "lat2", "lon2", "length", "altitude_msl",
-    "altitude_agl", "site_name", "site_description", "investigator",
+    "altitude_agl", "site_name", "box_name", "site_description", "investigator",
 ]
 
 FIXED_DICT_KEYS = {
@@ -978,3 +978,57 @@ class TestAssignLineNumbers:
         to_geojson_file(lines, str(path))
         features = json.loads(path.read_text())["features"]
         assert [f["properties"]["line_number"] for f in features] == [1, 2]
+
+
+class TestBoxName:
+    def _box_line(self):
+        fl = _meta_line({"campaign": "X"})
+        fl.box_name = "JPL"
+        return fl
+
+    def test_default_is_none_and_not_exported(self):
+        fl = _meta_line()
+        assert fl.box_name is None
+        assert "box_name" not in fl.to_dict()
+        assert "box_name" not in fl.to_geojson()["properties"]
+        assert "box_name" not in repr(fl)
+
+    def test_constructor(self):
+        source = _meta_line()
+        fl = FlightLine(source.waypoint1, source.waypoint2, box_name="JPL")
+        assert fl.box_name == "JPL"
+
+    def test_exported_when_set(self):
+        fl = self._box_line()
+        assert fl.to_dict()["box_name"] == "JPL"
+        assert fl.to_geojson()["properties"]["box_name"] == "JPL"
+        assert list(to_gdf([fl])["box_name"]) == ["JPL"]
+
+    def test_in_repr(self):
+        assert "site_name='Meta Line', box_name='JPL', start=" in repr(self._box_line())
+
+    def test_in_equality(self):
+        assert self._box_line() == self._box_line()
+        assert self._box_line() != _meta_line({"campaign": "X"})
+
+    def test_geojson_roundtrip(self):
+        loaded = FlightLine.from_geojson(self._box_line().to_geojson())
+        assert loaded.box_name == "JPL"
+        assert loaded.metadata == {"campaign": "X"}
+
+    def test_replacing_metadata_keeps_box_name(self):
+        fl = self._box_line()
+        fl.metadata = {"campaign": "Y"}
+        assert fl.to_geojson()["properties"]["box_name"] == "JPL"
+
+    def test_derived_lines_keep_box_name(self):
+        fl = self._box_line()
+        clipped = fl.clip_to_polygon(box(-118.1, 33.9, -117.85, 34.4))
+        assert clipped
+        derived = [
+            fl.reverse(),
+            fl.offset_across(ureg.Quantity(1000, "meter")),
+            *clipped,
+            *fl.split_by_length(ureg.Quantity(10, "km")),
+        ]
+        assert all(line.box_name == "JPL" for line in derived)

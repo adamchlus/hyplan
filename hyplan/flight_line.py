@@ -49,6 +49,7 @@ _RESERVED_METADATA_KEYS = frozenset({
     "altitude_msl",
     "altitude_agl",
     "site_name",
+    "box_name",
     "site_description",
     "investigator",
 })
@@ -73,11 +74,16 @@ class FlightLine:
     is fully value-like: mutating the line (e.g. via the ``altitude_msl``
     setter) never writes through to caller-owned Waypoint objects.
 
+    ``box_name`` is the name of the flight box the line belongs to. It is
+    set by the generators in :mod:`hyplan.flight_box`, is ``None`` for
+    other lines, and is exported only when set.
+
     ``metadata`` holds arbitrary user-defined fields (e.g. ``campaign``,
     ``aircraft``, ``priority``). Keys must be strings and must not be one
     of the built-in field names (``geometry``, ``lat1``, ``lon1``,
     ``lat2``, ``lon2``, ``length``, ``altitude_msl``, ``altitude_agl``,
-    ``site_name``, ``site_description``, ``investigator``). Values must be
+    ``site_name``, ``box_name``, ``site_description``,
+    ``investigator``). Values must be
     JSON-serializable without NaN or infinity; scalars (str, int, float,
     bool, None) are the intended use. numpy scalars are converted to
     Python values, and values are stored in their JSON form (tuples
@@ -97,6 +103,7 @@ class FlightLine:
         site_description: str | None = None,
         investigator: str | None = None,
         metadata: dict[str, Any] | None = None,
+        box_name: str | None = None,
     ):
         if not is_waypoint(waypoint1) or not is_waypoint(waypoint2):
             raise HyPlanTypeError("waypoint1 and waypoint2 must be Waypoint objects.")
@@ -104,6 +111,7 @@ class FlightLine:
         self._waypoint1 = _copy_waypoint(waypoint1)
         self._waypoint2 = _copy_waypoint(waypoint2)
         self.site_name = site_name
+        self.box_name = box_name
         self.site_description = site_description
         self.investigator = investigator
         self.metadata: dict[str, Any] = _normalize_metadata(metadata)
@@ -114,8 +122,9 @@ class FlightLine:
             f"{self.altitude_msl.m_as('meter'):.0f} m"
             if self.altitude_msl is not None else None
         )
+        box = f"box_name={self.box_name!r}, " if self.box_name is not None else ""
         return (
-            f"FlightLine(site_name={self.site_name!r}, "
+            f"FlightLine(site_name={self.site_name!r}, {box}"
             f"start=({self.lat1:.6f}, {self.lon1:.6f}), "
             f"end=({self.lat2:.6f}, {self.lon2:.6f}), "
             f"az12={float(self.az12.magnitude):.1f}, altitude_msl={alt})"
@@ -128,6 +137,7 @@ class FlightLine:
             self._waypoint1 == other._waypoint1
             and self._waypoint2 == other._waypoint2
             and self.site_name == other.site_name
+            and self.box_name == other.box_name
             and self.site_description == other.site_description
             and self.investigator == other.investigator
             and self.metadata == other.metadata
@@ -174,6 +184,7 @@ class FlightLine:
             site_description=self.site_description,
             investigator=self.investigator,
             metadata=self.metadata,
+            box_name=self.box_name,
         )
 
     # ------------------------------------------------------------------
@@ -490,7 +501,8 @@ class FlightLine:
 
         The feature must have a ``LineString`` geometry with at least two
         coordinates.  Properties ``altitude_msl``, ``site_name``,
-        ``site_description``, and ``investigator`` are read if present.
+        ``box_name``, ``site_description``, and ``investigator`` are read
+        if present.
         If both ``altitude_msl`` and ``altitude_agl`` are present, the
         terrain elevation is restored as ``altitude_msl - altitude_agl``.
         Every other property goes into :attr:`metadata`.
@@ -547,6 +559,7 @@ class FlightLine:
                 key: value for key, value in props.items()
                 if key not in _RESERVED_METADATA_KEYS
             },
+            box_name=props.get("box_name"),
         )
         agl_m = props.get("altitude_agl")
         if alt_m is not None and agl_m is not None:
@@ -909,8 +922,8 @@ class FlightLine:
             Dict: Dictionary with keys for geometry coordinates, endpoints,
                 length (meters), altitude (meters), and metadata fields.
                 ``altitude_agl`` (meters) is included only when
-                :attr:`altitude_agl` is known. :attr:`metadata` keys are
-                merged in flat.
+                :attr:`altitude_agl` is known, and ``box_name`` only when
+                set. :attr:`metadata` keys are merged in flat.
 
         Raises:
             HyPlanValueError: If :attr:`metadata` is invalid.
@@ -930,6 +943,8 @@ class FlightLine:
         altitude_agl = self.altitude_agl
         if altitude_agl is not None:
             data["altitude_agl"] = altitude_agl.magnitude
+        if self.box_name is not None:
+            data["box_name"] = self.box_name
         data.update(_normalize_metadata(self.metadata))
         return data
 
@@ -941,8 +956,9 @@ class FlightLine:
             Dict: GeoJSON Feature with LineString geometry and properties
                 including altitude, site name, description, and investigator.
                 ``altitude_agl`` (meters) is included only when
-                :attr:`altitude_agl` is known. :attr:`metadata` keys are
-                merged into the properties flat.
+                :attr:`altitude_agl` is known, and ``box_name`` only when
+                set. :attr:`metadata` keys are merged into the properties
+                flat.
 
         Raises:
             HyPlanValueError: If :attr:`metadata` is invalid.
@@ -963,6 +979,8 @@ class FlightLine:
         altitude_agl = self.altitude_agl
         if altitude_agl is not None:
             feature["properties"]["altitude_agl"] = altitude_agl.magnitude
+        if self.box_name is not None:
+            feature["properties"]["box_name"] = self.box_name
         feature["properties"].update(_normalize_metadata(self.metadata))
         return feature
 

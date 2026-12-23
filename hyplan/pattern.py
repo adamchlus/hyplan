@@ -425,7 +425,7 @@ class Pattern:
         def _rotate_flight_line(fl: FlightLine) -> FlightLine:
             lat1, lon1 = _rotate_lat_lon(fl.waypoint1.latitude, fl.waypoint1.longitude)
             lat2, lon2 = _rotate_lat_lon(fl.waypoint2.latitude, fl.waypoint2.longitude)
-            return FlightLine.from_endpoints(
+            rotated = FlightLine.from_endpoints(
                 lat1=lat1, lon1=lon1, lat2=lat2, lon2=lon2,
                 altitude_msl=fl.altitude_msl,
                 site_name=fl.site_name,
@@ -433,6 +433,8 @@ class Pattern:
                 investigator=fl.investigator,
                 metadata=fl.metadata,
             )
+            rotated.box_name = fl.box_name
+            return rotated
 
         new_lines = {lid: _rotate_flight_line(fl) for lid, fl in self.lines.items()}
         new_waypoints = [_rotate_waypoint(wp) for wp in self.waypoints]
