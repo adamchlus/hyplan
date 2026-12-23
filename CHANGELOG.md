@@ -31,6 +31,12 @@
   `to_geojson()` and `to_gdf()` when set, and read back by
   `from_geojson()`. `box_name` is a built-in field name, so it is not
   allowed as a `metadata` key.
+- `box_around_center_line`, `box_around_polygon`,
+  `box_around_polygon_terrain` and `box_around_center_terrain` accept
+  `site_description`, `investigator` and `metadata`, set on every returned
+  line, and `sample_terrain=True`, which sets `altitude_agl` on lines
+  outside Mode 3. The flat-earth functions then obtain a DEM and may
+  download terrain data. Defaults leave the output unchanged.
 - `hyplan.flight_line.assign_line_numbers(flight_lines)`: sets
   `metadata["line_number"]` to 1, 2, 3, ... in list order.
 - `hyplan.flight_line.to_geojson_file(flight_lines, filepath)`: writes

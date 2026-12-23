@@ -118,6 +118,10 @@ def box_around_center_line(
     alternate_direction: bool = True,
     starting_point: str = "center",
     polygon: Polygon | None = None,
+    site_description: str | None = None,
+    investigator: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    sample_terrain: bool = False,
 ) -> list[flight_line.FlightLine]:
     """
     Create a series of flight lines around a center line based on the given box dimensions and instrument properties.
@@ -139,6 +143,14 @@ def box_around_center_line(
         alternate_direction (bool): Whether to alternate flight line directions.
         starting_point (str): Whether to start the first line from the "edge" or "center" of the box.
         polygon (Optional[Polygon]): Optional polygon to clip flight lines. Must be valid.
+        site_description (Optional[str]): Site description set on every line.
+        investigator (Optional[str]): Investigator set on every line.
+        metadata (Optional[dict]): User-defined fields; every line gets an
+            independent copy. See :class:`~hyplan.flight_line.FlightLine`.
+        sample_terrain (bool): If True, obtain a DEM covering the lines (may
+            download terrain data) and set the terrain elevation of each
+            line, so ``altitude_agl`` is known. Altitude and line spacing
+            are not affected.
 
     Returns:
         List[flight_line.FlightLine]: A list of generated flight lines.
@@ -192,11 +204,15 @@ def box_around_center_line(
 
     if starting_point == "edge":
         first_line = flight_line.FlightLine.start_length_azimuth(
-            lat1=lat0, lon1=lon0, length=box_length, az=azimuth, altitude_msl=altitude_msl
+            lat1=lat0, lon1=lon0, length=box_length, az=azimuth, altitude_msl=altitude_msl,
+            site_description=site_description, investigator=investigator,
+            metadata=metadata,
         )
     elif starting_point == "center":
         first_line = flight_line.FlightLine.center_length_azimuth(
-            lat=lat0, lon=lon0, length=box_length, az=azimuth, altitude_msl=altitude_msl
+            lat=lat0, lon=lon0, length=box_length, az=azimuth, altitude_msl=altitude_msl,
+            site_description=site_description, investigator=investigator,
+            metadata=metadata,
         )
 
     flight_level = altitude_to_flight_level(altitude_msl)
@@ -226,6 +242,14 @@ def box_around_center_line(
             "Check polygon coverage and orientation."
         )
 
+    if sample_terrain:
+        dem_file = terrain.generate_demfile(
+            np.array([lat for line in lines for lat in (line.lat1, line.lat2)]),
+            np.array([lon for line in lines for lon in (line.lon1, line.lon2)]),
+        )
+        for line in lines:
+            line.sample_terrain(dem_file)
+
     return lines
 
 
@@ -239,6 +263,10 @@ def box_around_polygon(
     overlap: float = 20,
     alternate_direction: bool = True,
     clip_to_polygon: bool = True,
+    site_description: str | None = None,
+    investigator: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    sample_terrain: bool = False,
 ) -> list[flight_line.FlightLine]:
     """
     Generate flight lines based on either:
@@ -255,6 +283,14 @@ def box_around_polygon(
         overlap (float): Overlap percentage between adjacent swaths.
         alternate_direction (bool): Whether to alternate flight line directions.
         clip_to_polygon (bool): Whether to clip flight lines to the convex hull of the polygon.
+        site_description (Optional[str]): Site description set on every line.
+        investigator (Optional[str]): Investigator set on every line.
+        metadata (Optional[dict]): User-defined fields; every line gets an
+            independent copy. See :class:`~hyplan.flight_line.FlightLine`.
+        sample_terrain (bool): If True, obtain a DEM covering the lines (may
+            download terrain data) and set the terrain elevation of each
+            line, so ``altitude_agl`` is known. Altitude and line spacing
+            are not affected.
 
     Returns:
         List[flight_line.FlightLine]: A list of generated flight lines.
@@ -306,6 +342,10 @@ def box_around_polygon(
         alternate_direction=alternate_direction,
         polygon=polygon if clip_to_polygon else None,
         starting_point="center",
+        site_description=site_description,
+        investigator=investigator,
+        metadata=metadata,
+        sample_terrain=sample_terrain,
     )
 
 
@@ -323,6 +363,10 @@ def box_around_polygon_terrain(
     safe_altitude: Quantity = ureg.Quantity(300, "meter"),
     min_line_length: Quantity = ureg.Quantity(200, "meter"),
     target_agl: Quantity | None = None,
+    site_description: str | None = None,
+    investigator: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    sample_terrain: bool = False,
 ) -> list[flight_line.FlightLine]:
     """Generate terrain-aware flight lines covering a polygon.
 
@@ -386,6 +430,13 @@ def box_around_polygon_terrain(
             computed as ``mean nadir terrain + target_agl``, and the
             caller-supplied ``altitude_msl`` is used only as the
             box-geometry reference.
+        site_description: Site description set on every line.
+        investigator: Investigator set on every line.
+        metadata: User-defined fields; every line gets an independent copy.
+            See :class:`~hyplan.flight_line.FlightLine`.
+        sample_terrain: If True, set the terrain elevation of each Mode 2
+            line, so ``altitude_agl`` is known. Altitude and line spacing
+            are not affected. No effect in Mode 3, which always sets it.
 
     Returns:
         List of :class:`~hyplan.flight_line.FlightLine` objects with
@@ -450,6 +501,9 @@ def box_around_polygon_terrain(
     center_line = flight_line.FlightLine.center_length_azimuth(
         lat=lat0, lon=lon0, length=box_length, az=azimuth,
         altitude_msl=altitude_msl,
+        site_description=site_description,
+        investigator=investigator,
+        metadata=metadata,
     )
     edge_line = center_line.offset_across(ureg.Quantity(-box_width_m / 2, "meter"))
 
@@ -510,6 +564,9 @@ def box_around_polygon_terrain(
                     seg.terrain_elevation = ureg.Quantity(elev_stats["mean"], "meter")
                 else:
                     seg.sample_terrain(dem_file)
+        elif sample_terrain:
+            for seg in output_segments:
+                seg.sample_terrain(dem_file)
 
         for seg in output_segments:
             seg.site_name = f"{box_name}_L{line_index + start_numbering:02d}_{flight_level}"
@@ -647,6 +704,10 @@ def box_around_center_terrain(
     polygon: Polygon | None = None,
     min_line_length: Quantity = ureg.Quantity(200, "meter"),
     target_agl: Quantity | None = None,
+    site_description: str | None = None,
+    investigator: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    sample_terrain: bool = False,
 ) -> list[flight_line.FlightLine]:
     """Create terrain-aware flight lines around an explicit center point.
 
@@ -680,6 +741,13 @@ def box_around_center_terrain(
         target_agl: Desired altitude above ground level for Mode 3.
             When provided each flight line receives an individual
             ``altitude_msl`` computed as ``mean nadir terrain + target_agl``.
+        site_description: Site description set on every line.
+        investigator: Investigator set on every line.
+        metadata: User-defined fields; every line gets an independent copy.
+            See :class:`~hyplan.flight_line.FlightLine`.
+        sample_terrain: If True, set the terrain elevation of each Mode 2
+            line, so ``altitude_agl`` is known. Altitude and line spacing
+            are not affected. No effect in Mode 3, which always sets it.
 
     Returns:
         A list of FlightLine objects with terrain-aware spacing.
@@ -718,4 +786,8 @@ def box_around_center_terrain(
         safe_altitude=safe_altitude,
         min_line_length=min_line_length,
         target_agl=target_agl,
+        site_description=site_description,
+        investigator=investigator,
+        metadata=metadata,
+        sample_terrain=sample_terrain,
     )

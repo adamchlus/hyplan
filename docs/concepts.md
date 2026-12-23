@@ -15,7 +15,8 @@ HyPlan distinguishes between two altitude references:
 
 A `FlightLine` can also carry the mean terrain elevation under its nadir
 track, set by `FlightLine.sample_terrain(dem_file)` or automatically by
-Mode 3 of `box_around_polygon_terrain` (`target_agl`). When present,
+Mode 3 of `box_around_polygon_terrain` (`target_agl`). For other lines
+from the flight box functions, pass `sample_terrain=True`. When present,
 `FlightLine.altitude_agl` returns `altitude_msl` minus that mean, and
 `to_dict()`, `to_geojson()` and `to_gdf()` include an `altitude_agl` field
 (meters). `reverse()` keeps the terrain value; offsetting, rotating,
@@ -65,6 +66,29 @@ line.to_geojson()["properties"]["campaign"]  # "SHIFT"
   `pattern_id` and `pattern_kind`. Reading it back with
   `FlightLine.from_geojson()` puts those into `metadata`; remove them
   from the properties first if unwanted.
+
+### Metadata from the flight box functions
+
+The flight box functions accept `site_description`, `investigator` and
+`metadata`, and set them on every line:
+
+```python
+flight_lines = box_around_polygon(
+    instrument=sensor,
+    altitude_msl=ureg.Quantity(24000, "feet"),
+    polygon=polygon,
+    box_name="JPL",
+    site_description="JPL test area",
+    investigator="PI",
+    metadata={"campaign": "SHIFT", "restricted": False},
+    sample_terrain=True,
+)
+flight_lines[0].metadata.update({"restricted": True})
+```
+
+Each line gets an independent copy of `metadata`. Use
+`line.metadata.update(...)` for line-specific values; assigning a new dict
+to `line.metadata` discards the existing fields.
 
 ## Box names and line numbers
 

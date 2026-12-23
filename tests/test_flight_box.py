@@ -1,5 +1,7 @@
 """Tests for hyplan.flight_box."""
 
+from typing import ClassVar
+
 import pytest
 from shapely.geometry import Polygon
 
@@ -8,6 +10,7 @@ from hyplan.flight_box import (
     _validate_inputs,
     altitude_msl_for_pixel_size,
     box_around_center_line,
+    box_around_center_terrain,
     box_around_polygon,
     box_around_polygon_terrain,
 )
@@ -569,3 +572,117 @@ class TestBoxAroundCenterLineValidation:
         azimuths = [fl.az12.magnitude % 360 for fl in lines]
         assert min(azimuths[0], 360 - azimuths[0]) < 1.0  # ~0° (on-azimuth)
         assert azimuths[1] == pytest.approx(180.0, abs=1.0)  # reversed
+
+
+class TestLineFields:
+    """site_description, investigator, metadata and sample_terrain arguments."""
+
+    poly = TestBoxAroundPolygonTerrain.poly
+    fields: ClassVar = {
+        "site_description": "Test area",
+        "investigator": "PI",
+        "metadata": {"campaign": "X", "tags": ["a"]},
+    }
+
+    def _center_kwargs(self):
+        return {
+            "instrument": AVIRIS3(),
+            "altitude_msl": ureg.Quantity(6000, "meter"),
+            "lat0": 34.9,
+            "lon0": -116.0,
+            "azimuth": 0.0,
+            "box_length": ureg.Quantity(20000, "meter"),
+            "box_width": ureg.Quantity(10000, "meter"),
+        }
+
+    def _polygon_kwargs(self):
+        return {
+            "instrument": AVIRIS3(),
+            "altitude_msl": ureg.Quantity(6000, "meter"),
+            "polygon": self.poly,
+            "azimuth": 0.0,
+        }
+
+    def _check_fields(self, lines):
+        assert len(lines) >= 2
+        for fl in lines:
+            assert fl.site_description == "Test area"
+            assert fl.investigator == "PI"
+            assert fl.metadata == {"campaign": "X", "tags": ["a"]}
+        lines[0].metadata["tags"].append("b")
+        assert lines[1].metadata == {"campaign": "X", "tags": ["a"]}
+        assert self.fields["metadata"] == {"campaign": "X", "tags": ["a"]}
+
+    @pytest.fixture
+    def fake_dem(self, monkeypatch):
+        calls = []
+
+        def fake_generate(latitude, longitude):
+            calls.append((latitude, longitude))
+            return "dem.tif"
+
+        monkeypatch.setattr("hyplan.terrain.generate_demfile", fake_generate)
+        monkeypatch.setattr(
+            "hyplan.terrain.terrain_elevation_along_track",
+            lambda flight_line, dem_file, precision=100.0: {"min": 900.0, "mean": 1000.0, "max": 1100.0},
+        )
+        return calls
+
+    @pytest.mark.parametrize("starting_point", ["center", "edge"])
+    def test_center_line_fields(self, starting_point):
+        self._check_fields(box_around_center_line(
+            **self._center_kwargs(), starting_point=starting_point, **self.fields,
+        ))
+
+    @pytest.mark.parametrize("clip", [True, False])
+    def test_polygon_fields(self, clip):
+        self._check_fields(box_around_polygon(
+            **self._polygon_kwargs(), clip_to_polygon=clip, **self.fields,
+        ))
+
+    @pytest.mark.parametrize("target_agl", [None, ureg.Quantity(3000, "meter")])
+    def test_polygon_terrain_fields(self, target_agl):
+        self._check_fields(box_around_polygon_terrain(
+            **self._polygon_kwargs(), target_agl=target_agl, **self.fields,
+        ))
+
+    def test_center_terrain_fields_and_sample_terrain(self):
+        lines = box_around_center_terrain(
+            **self._center_kwargs(), sample_terrain=True, **self.fields,
+        )
+        assert all(fl.altitude_agl is not None for fl in lines)
+        self._check_fields(lines)
+
+    def test_defaults(self):
+        for fl in box_around_polygon(**self._polygon_kwargs()):
+            assert fl.site_description is None
+            assert fl.investigator is None
+            assert fl.metadata == {}
+
+    def test_reserved_metadata_key_raises(self):
+        with pytest.raises(HyPlanValueError, match="reserved"):
+            box_around_polygon(**self._polygon_kwargs(), metadata={"site_name": "x"})
+
+    def test_flat_box_uses_no_dem_by_default(self, fake_dem):
+        lines = box_around_polygon(**self._polygon_kwargs())
+        assert fake_dem == []
+        assert all(fl.altitude_agl is None for fl in lines)
+
+    def test_flat_box_sample_terrain(self, fake_dem):
+        lines = box_around_polygon(**self._polygon_kwargs(), sample_terrain=True)
+        assert len(fake_dem) == 1
+        lats, lons = fake_dem[0]
+        for fl in lines:
+            assert fl.altitude_msl.m_as("meter") == pytest.approx(6000)
+            assert fl.altitude_agl.m_as("meter") == pytest.approx(5000)
+            assert lats.min() <= min(fl.lat1, fl.lat2)
+            assert lats.max() >= max(fl.lat1, fl.lat2)
+            assert lons.min() <= min(fl.lon1, fl.lon2)
+            assert lons.max() >= max(fl.lon1, fl.lon2)
+
+    def test_mode2_sample_terrain(self):
+        lines = box_around_polygon_terrain(**self._polygon_kwargs(), sample_terrain=True)
+        assert len(lines) > 0
+        for fl in lines:
+            assert fl.altitude_msl.m_as("meter") == pytest.approx(6000)
+            assert 0 < fl.altitude_agl.m_as("meter") < 6000
